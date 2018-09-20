@@ -247,4 +247,117 @@ OAI-PMH sources are defined in /usr/local/vufind/harvest/oai.ini. SOAS Research 
 
 The version of VuFind that SOAS Library is running is heavily customised in terms of display, indexing, search refinement, and deep-level functions. All customisations should be either confined to 'local' files (i.e. those in the ./local directory) or should be marked up.
 
+## 2.1: Theme and display
 
+SOAS has a completely bespoke theme for VuFind's display. The theme is designed to be attractive and usable with a focus on accessibility: it was designed with input from the Disability Office in order to ensure that it meets guidelines for web accessibility.
+
+The theme is kept in /usr/local/vufind/themes/scb-soas. This directory was originally a copy of /usr/local/vufind/themes/bootstrap3 and therefore makes use of the Bootstrap enhancements for VuFind 2.3. More information on Bootstrap is available here: [http://getbootstrap.com/](http://getbootstrap.com/)
+
+### 2.1.1: HTML
+The theme's HTML files are in /usr/local/vufind/themes/scb-soas/templates and contain customisations in many files. These are usually to alter the way the page is structured and sometimes to add new features using new PHP functions. 
+
+### 2.1.2: CSS
+CSS files are kept in /usr/local/vufind/themes/scb-soas/css
+
+## 2.2: Other customisations
+
+### 2.2.1: Custom searches
+
+Searches were customised for SOAS Library's requirements. These changes were all made in the config files: config.ini, searches.ini, searchbox.ini, and searchspecs.yaml. 
+
+This includes refining the Journal Title search and refining the Call Number search. It also includes adding fields (e.g. linked fields for vernacular script) to the various searches. 
+
+### 2.2.2: Non-Roman scripts
+
+In order to make non-Roman scripts displayable and searchable in VuFind, SOAS' installation makes use of the 880 field in Marc records and the getLinkedField function of the SolrMarc indexer. 
+
+880 fields are bibliographic fields that link to another Marc field, usually for expressing the same field in another language. A 245 field, for example, would contain the title in English: an 880 field specifying a link to the 245 field might have that same title in Arabic. Links between regular fields and 880 fields are expressed in |6 subfields.
+
+getLinkedField(fieldSpec) allows you to retrieve the linked original-language version of a given field, if such an original language version exists, a 880 field. For example, items that are originally in Chinese, Japanese, Korean, Arabic, Hebrew, or Russian, the cataloger usually transliterates the title and author fields from their original language into a latin-alphabet, phonic representation of the original title or author string, placing the original title or author in a 880 field with a tag indicating that that entry is linked to the transliterated title or author string in the main body of the MARC record.
+
+SOAS' copy of marc_local.properties contains a number of linked fields to cover most fields required in other languages. 
+
+The indexer will therefore create a linked_title field which contains the 880 field corresponding to any 245 subfields a, b, p. 
+
+All new fields in marc_local.properties must also be added to /usr/local/vufind/solr/vufind/biblio/conf/schema.xml (after which Solr must be restarted). 
+
+To make these fields searchable, they should be added to searchspecs.yaml. To make these fields displayable, you need to write a PHP function to retrieve them from the Solr index. Retrieving fields from Solr is done in the /usr/local/vufind/module/VuFind/src/VuFind/RecordDriver/SolrDefault.php file. This will return that field client-side when the function is called. Call the function in the HTML files on the template. For example, /usr/local/vufind/themes/scb-soas/templates/RecordDriver/SolrDefault/core.phtml governs the display of bib records.
+
+### 2.2.3: Shelving location
+
+See [https://github.com/solrmarc/solrmarc/wiki/Translation-maps#defining-a-pattern-based-translation-map](https://github.com/solrmarc/solrmarc/wiki/Translation-maps#defining-a-pattern-based-translation-map) for more information on the pattern translation map technique used here.
+
+Shelving locations were not previously represented on the SOAS Library OPAC. Users had to switch between the catalogue and the location list on the SOAS Library website. We used VuFind's translation map indexing feature to design an automated way of determining the shelf location and present it to the user.
+
+This basically uses the fact that classmarks can be directly mapped onto shelf locations. All books with a location of MAIN and a classmark between the range A360-A399 will be on Level E in Stacks 25-34. 
+
+So during indexing the 'shelf_location' field uses the f and a subfields of the 082 field and uses the shelf_map.properties file to map those values on to another value. shelf_map.properties is kept in /usr/local/vufind/local/import/translation_maps.
+
+shelf_map.properties matches the patterns in the 082 field and assigns them a value. It uses regular expressions to 'read' the classmark and determine what the appropriate shelving location would be for each record. 
+
+In vim, hit 'Esc' and type:
+
+`: let @a=0 | 1,$s/^shelf.pattern_\d* /\='shelf.pattern_'.(@a+setreg('a',@a+1)).' '/`
+
+to update all of the shelf_pattern_xxx numerals to be in sequence.
+
+### 2.2.4: Formats
+
+SOAS has a couple of extra formats and some custom scripts to add these formats based on metadata. DVDs in SOAS Library are determined by classmark so we added a portion of script to /usr/local/vufind/local/import/index_scripts/format.bsh. 
+
+This looks at the callnumber field and checks if subfield a is 'MDVD'. 
+~~~~
+    // CUSTOM CODE FOR SOAS LIBRARY
+
+    // @author  Simon Barron <sb174@soas.ac.uk>
+
+    // check the classmark for MDVD
+
+    if (callnumber != null) {
+
+        if (callnumber.getSubfield('a') != null){
+
+            if (callnumber.getSubfield('a').getData().toLowerCase().contains("mdvd")) {
+
+                result.add("VideoDisc");
+
+                return result;
+
+            }
+
+        }
+
+    }
+~~~~
+
+Study carrel keys are determined by title:
+~~~~
+    if (title != null) {
+
+        if (title.getSubfield('a') != null){
+
+            if (title.getSubfield('a').getData().toLowerCase().contains("carrel")) {
+
+                result.add("Carrel");
+
+                return result;
+
+            }
+
+        }
+
+    }
+~~~~
+
+### 2.2.5: 
+
+Scanbit created an administration section of VuFind which is restricted to defined users at https://library.soas.ac.uk/Acadmin/ This admin section is used to control access types and permissions for walk-in users and to edit the location list.
+
+All users able to access the admin section have an id_profile value of ‘3’ in the vufind.user table in VuFind’s database. To add users, update their record in the database by running
+~~~~
+UPDATE `vufind`.`user` SET `id_profile`='3' WHERE  `id`=[ID NUMBER];
+~~~~
+
+from the database command line or by editing the value in a database programme like HeidiSQL.
+
+To avoid double-login, users must have a matching record in the version of OLE.
