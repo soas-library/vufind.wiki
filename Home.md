@@ -349,7 +349,7 @@ Study carrel keys are determined by title:
     }
 ~~~~
 
-### 2.2.5: 
+### 2.2.5: Admin section
 
 Scanbit created an administration section of VuFind which is restricted to defined users at https://library.soas.ac.uk/Acadmin/ This admin section is used to control access types and permissions for walk-in users and to edit the location list.
 
